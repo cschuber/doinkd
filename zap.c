@@ -262,28 +262,31 @@ void ps_hack_kill(him)
    struct user *him;
 {
    FILE   *f;
-   char    pscmd[50], psLine[100], *s;
-   int     killMe;
+   char    pscmd[64], psLine[32];
+   int     killMe = 0;
 
    /* We don't have the pid that we need to kill, but let's fake it. */
 
    /* Instead of doing it the right way, fork off a ps.
-    * Pull off the last two chars of the "/dev/tty??" string 
-    * and pass them along to ps as the terminal.
+    * Strip "/dev/" from the line and pass the rest along to ps as the
+    * terminal.  Ask for the pids only: with the default format, a long
+    * command line does not fit in psLine.
     */
-   /*sprintf (pscmd, "/bin/ps -t%s", &him->line[8]);*/
-   /* last 6 for UW */
-   sprintf (pscmd, "/bin/ps -t%s", &him->line[5]);
+   snprintf (pscmd, sizeof (pscmd), "/bin/ps -o pid= -t %s",
+                    &him->line[5]);
    f = popen (pscmd, "r");
-
-   /* Pitch the first line (the headers line) */
-   fgets (psLine, 100, f);
+   if (f == NULL)
+   {
+      logfile ("Error running ps for %s in zap.", him->line);
+      return;
+   }
 
    /* Just to be safe, kill off everything on that terminal. */
-   while (fgets (psLine, 100, f))
+   while (fgets (psLine, sizeof (psLine), f))
    {
-      sscanf (psLine, "%d", &killMe);
-      pidkill (killMe);
+      /* Never kill INIT, make sure the PID sounds valid. */
+      if (sscanf (psLine, "%d", &killMe) == 1 && killMe > 1)
+         pidkill (killMe);
    }
    pclose (f);
 }
